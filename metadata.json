@@ -1,0 +1,6 @@
+{
+  "name": "Migration Vigilance",
+  "description": "S’équiper pour se protéger contre l’exploitation, l’esclavage moderne et les dangers de la migration irrégulière.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

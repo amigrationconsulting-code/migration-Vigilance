@@ -1,0 +1,885 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "Agent Profile",
+      "description": "Operational non-PII profile and RBAC role assignment for an authorized Migration Vigilance agent.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["super_admin", "director", "fact_checker", "digital_watch", "data_research", "protection_officer", "comms_agent"] },
+        "unit": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["active", "suspended", "disabled"] },
+        "permissions": { "type": "array", "description": "Bounded list of granted permission codes (max 30)." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "unit", "status", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "Agent Private Security & PII",
+      "description": "Isolated PII and security metadata for an agent account.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "mfaEnabled": { "type": "boolean" },
+        "emailVerified": { "type": "boolean" },
+        "lastLoginAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "mfaEnabled", "emailVerified", "updatedAt"]
+    },
+    "AgentInvitation": {
+      "title": "Agent Invitation",
+      "description": "Admin-issued invitation required before a new agent can activate an account.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["super_admin", "director", "fact_checker", "digital_watch", "data_research", "protection_officer", "comms_agent"] },
+        "unit": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "revoked"] },
+        "invitedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "displayName", "role", "unit", "status", "invitedBy", "createdAt", "updatedAt"]
+    },
+    "RoleDefinition": {
+      "title": "Role Definition",
+      "description": "Institutional role and default permission set.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 64 },
+        "label": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 500 },
+        "permissions": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "label", "description", "permissions", "updatedAt"]
+    },
+    "PermissionDefinition": {
+      "title": "Permission Definition",
+      "description": "Granular RBAC permission descriptor.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 80 },
+        "module": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 300 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "module", "description", "updatedAt"]
+    },
+    "MigrationReport": {
+      "title": "Signalement (Report)",
+      "description": "Centralized migration risk report MV-SIG-YYYY-NNNN.",
+      "type": "object",
+      "properties": {
+        "referenceNumber": { "type": "string", "maxLength": 40, "pattern": "^MV-SIG-[0-9]{4}-[0-9]{4}$" },
+        "receivedAt": { "type": "string", "maxLength": 40 },
+        "reporterName": { "type": "string", "maxLength": 120 },
+        "reporterContact": { "type": "string", "maxLength": 160 },
+        "receptionChannel": { "type": "string", "maxLength": 80 },
+        "country": { "type": "string", "maxLength": 80 },
+        "region": { "type": "string", "maxLength": 80 },
+        "locality": { "type": "string", "maxLength": 100 },
+        "riskType": { "type": "string", "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 5000 },
+        "organizationName": { "type": "string", "maxLength": 180 },
+        "entityImplicated": { "type": "string", "maxLength": 180 },
+        "url": { "type": "string", "maxLength": 500 },
+        "platform": { "type": "string", "maxLength": 80 },
+        "amountRequested": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 16 },
+        "incidentDate": { "type": "string", "maxLength": 40 },
+        "urgency": { "type": "string", "enum": ["faible", "moyen", "eleve", "critique"] },
+        "assignedAgentId": { "type": "string", "maxLength": 128 },
+        "assignedAgentName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["nouveau", "a_examiner", "en_cours_analyse", "en_attente_infos", "transmis_analyste", "transmis_protection", "cloture", "archive"] },
+        "mergedIntoId": { "type": "string", "maxLength": 128 },
+        "mergedFromIds": { "type": "array" },
+        "attachmentNames": { "type": "array" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["referenceNumber", "receivedAt", "receptionChannel", "country", "region", "locality", "riskType", "description", "urgency", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ReportHistoryEntry": {
+      "title": "Report History Entry",
+      "description": "Immutable audit trail entry inside a report.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "maxLength": 160 },
+        "actorId": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "details": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["action", "actorId", "actorName", "details", "createdAt"]
+    },
+    "VerificationCase": {
+      "title": "Fact-Checking Case",
+      "description": "Migration Fact-Checking Unit dossier MV-FC-YYYY-NNNN.",
+      "type": "object",
+      "properties": {
+        "caseNumber": { "type": "string", "maxLength": 40, "pattern": "^MV-FC-[0-9]{4}-[0-9]{4}$" },
+        "sourceReportId": { "type": "string", "maxLength": 128 },
+        "sourceReportRef": { "type": "string", "maxLength": 40 },
+        "proposalType": { "type": "string", "maxLength": 100 },
+        "organizationName": { "type": "string", "maxLength": 180 },
+        "originCountry": { "type": "string", "maxLength": 80 },
+        "destinationCountry": { "type": "string", "maxLength": 80 },
+        "sector": { "type": "string", "maxLength": 100 },
+        "promiseSummary": { "type": "string", "maxLength": 2000 },
+        "amountRequested": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 16 },
+        "contactInfo": { "type": "string", "maxLength": 300 },
+        "website": { "type": "string", "maxLength": 400 },
+        "socialLinks": { "type": "string", "maxLength": 400 },
+        "assignedAnalystId": { "type": "string", "maxLength": 128 },
+        "assignedAnalystName": { "type": "string", "maxLength": 120 },
+        "openedAt": { "type": "string", "maxLength": 40 },
+        "dueDate": { "type": "string", "maxLength": 40 },
+        "priority": { "type": "string", "enum": ["basse", "moyenne", "haute", "urgente"] },
+        "classification": { "type": "string", "enum": ["non_evalue", "verifie", "partiellement_verifie", "non_verifie", "suspect", "frauduleux_confirme"] },
+        "classificationJustification": { "type": "string", "maxLength": 3000 },
+        "workflowStatus": { "type": "string", "enum": ["brouillon", "en_analyse", "soumis_validation", "complements_demandes", "a_corriger", "approuve", "refuse"] },
+        "confirmedFacts": { "type": "string", "maxLength": 4000 },
+        "unconfirmedElements": { "type": "string", "maxLength": 4000 },
+        "hypotheses": { "type": "string", "maxLength": 3000 },
+        "anomaliesIdentified": { "type": "string", "maxLength": 3000 },
+        "risksIdentified": { "type": "string", "maxLength": 3000 },
+        "recommendations": { "type": "string", "maxLength": 3000 },
+        "analystConclusion": { "type": "string", "maxLength": 3000 },
+        "validatorId": { "type": "string", "maxLength": 128 },
+        "validatorName": { "type": "string", "maxLength": 120 },
+        "validatedAt": { "type": "string", "maxLength": 40 },
+        "validatorComment": { "type": "string", "maxLength": 1500 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["caseNumber", "proposalType", "organizationName", "originCountry", "destinationCountry", "promiseSummary", "priority", "classification", "workflowStatus", "openedAt", "createdBy", "createdAt", "updatedAt"]
+    },
+    "VerificationSource": {
+      "title": "Verification & Institutional Source",
+      "description": "Reliable institutional or case verification source.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 180 },
+        "country": { "type": "string", "maxLength": 80 },
+        "category": { "type": "string", "enum": ["ministere", "service_immigration", "ambassade", "consulat", "universite", "service_emploi", "organisation_internationale", "recruteur_autorise", "autre"] },
+        "domain": { "type": "string", "maxLength": 120 },
+        "officialUrl": { "type": "string", "maxLength": 500 },
+        "publicContact": { "type": "string", "maxLength": 300 },
+        "reliabilityLevel": { "type": "string", "enum": ["elevee", "moyenne", "a_verifier"] },
+        "lastVerifiedAt": { "type": "string", "maxLength": 40 },
+        "internalNotes": { "type": "string", "maxLength": 2000 },
+        "linkedCaseId": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "country", "category", "officialUrl", "reliabilityLevel", "lastVerifiedAt", "createdBy", "createdAt", "updatedAt"]
+    },
+    "OrganizationRecord": {
+      "title": "Organization Record",
+      "description": "Internal observatory tracking record for an organization or recruiter.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 180 },
+        "country": { "type": "string", "maxLength": 80 },
+        "businessAddress": { "type": "string", "maxLength": 300 },
+        "website": { "type": "string", "maxLength": 400 },
+        "sector": { "type": "string", "maxLength": 120 },
+        "verificationStatus": { "type": "string", "enum": ["verifie", "partiellement_verifie", "non_verifie", "suspect", "frauduleux_confirme"] },
+        "sourcesConsulted": { "type": "string", "maxLength": 1000 },
+        "contestStatus": { "type": "string", "enum": ["aucune", "contestation_recue", "en_revision", "rectifiee"] },
+        "contestNotes": { "type": "string", "maxLength": 1500 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "country", "sector", "verificationStatus", "contestStatus", "createdBy", "createdAt", "updatedAt"]
+    },
+    "MigrationOffer": {
+      "title": "Migration Offer Record",
+      "description": "Cataloged migration offer in the risk database.",
+      "type": "object",
+      "properties": {
+        "offerType": { "type": "string", "maxLength": 100 },
+        "title": { "type": "string", "maxLength": 200 },
+        "destinationCountry": { "type": "string", "maxLength": 80 },
+        "sector": { "type": "string", "maxLength": 100 },
+        "announcedConditions": { "type": "string", "maxLength": 2000 },
+        "amountRequested": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 16 },
+        "organizationId": { "type": "string", "maxLength": 128 },
+        "organizationName": { "type": "string", "maxLength": 180 },
+        "verificationStatus": { "type": "string", "enum": ["verifie", "partiellement_verifie", "non_verifie", "suspect", "frauduleux_confirme"] },
+        "recordedAt": { "type": "string", "maxLength": 40 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["offerType", "title", "destinationCountry", "organizationName", "verificationStatus", "recordedAt", "createdBy", "createdAt", "updatedAt"]
+    },
+    "SuspiciousContent": {
+      "title": "Digital Migration Watch Item",
+      "description": "Publicly visible suspicious migration content logged by digital watch agents.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 200 },
+        "platform": { "type": "string", "enum": ["Facebook", "TikTok", "Instagram", "Telegram", "Site Internet", "Plateforme de recrutement", "Forum public"] },
+        "url": { "type": "string", "maxLength": 500 },
+        "publishedDate": { "type": "string", "maxLength": 40 },
+        "mentionedAccounts": { "type": "string", "maxLength": 300 },
+        "riskClassification": { "type": "string", "maxLength": 100 },
+        "analyticalNotes": { "type": "string", "maxLength": 3000 },
+        "status": { "type": "string", "enum": ["enregistre", "en_analyse", "associe_signalement", "transmis_fact_checking", "verifie"] },
+        "linkedReportId": { "type": "string", "maxLength": 128 },
+        "linkedCaseId": { "type": "string", "maxLength": 128 },
+        "screenshotRef": { "type": "string", "maxLength": 500 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "platform", "url", "publishedDate", "riskClassification", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "InstitutionalAlert": {
+      "title": "Migration Alert",
+      "description": "Institutional vigilance alert MV-ALT-YYYY-NNNN.",
+      "type": "object",
+      "properties": {
+        "alertNumber": { "type": "string", "maxLength": 40 },
+        "title": { "type": "string", "maxLength": 220 },
+        "category": { "type": "string", "enum": ["Alerte préventive", "Fausse offre d'emploi", "Fausse procédure de visa", "Usurpation d'identité", "Nouvelle méthode d'escroquerie", "Proposition migratoire dangereuse"] },
+        "summary": { "type": "string", "maxLength": 2000 },
+        "verifiedInfo": { "type": "string", "maxLength": 4000 },
+        "identifiedRisks": { "type": "string", "maxLength": 3000 },
+        "recommendations": { "type": "string", "maxLength": 3000 },
+        "sources": { "type": "string", "maxLength": 2000 },
+        "disseminationLevel": { "type": "string", "enum": ["interne_confidentiel", "partage_institutionnel_restreint", "public_valide"] },
+        "workflowStatus": { "type": "string", "enum": ["brouillon", "en_verification", "en_attente_validation", "validee", "rejetee"] },
+        "linkedCaseId": { "type": "string", "maxLength": 128 },
+        "preparedBy": { "type": "string", "maxLength": 128 },
+        "preparedByName": { "type": "string", "maxLength": 120 },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "validatedBy": { "type": "string", "maxLength": 128 },
+        "validatorName": { "type": "string", "maxLength": 120 },
+        "publishedDate": { "type": "string", "maxLength": 40 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["alertNumber", "title", "category", "summary", "disseminationLevel", "workflowStatus", "preparedBy", "createdBy", "createdAt", "updatedAt"]
+    },
+    "RiskCategory": {
+      "title": "Risk Category",
+      "description": "Cataloged fraudulent practice or migration risk typology.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 140 },
+        "code": { "type": "string", "maxLength": 60 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "indicators": { "type": "string", "maxLength": 1500 },
+        "severityDefault": { "type": "string", "enum": ["faible", "moyen", "eleve", "critique"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "code", "description", "severityDefault", "createdBy", "createdAt", "updatedAt"]
+    },
+    "MigrationProcedure": {
+      "title": "Official Migration Procedure",
+      "description": "Verified official migration procedure sheet.",
+      "type": "object",
+      "properties": {
+        "country": { "type": "string", "maxLength": 80 },
+        "procedureType": { "type": "string", "maxLength": 120 },
+        "officialConditions": { "type": "string", "maxLength": 4000 },
+        "requiredDocuments": { "type": "string", "maxLength": 3000 },
+        "competentAuthority": { "type": "string", "maxLength": 200 },
+        "officialFees": { "type": "string", "maxLength": 400 },
+        "announcedTimelines": { "type": "string", "maxLength": 400 },
+        "officialUrl": { "type": "string", "maxLength": 500 },
+        "lastVerifiedAt": { "type": "string", "maxLength": 40 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["country", "procedureType", "officialConditions", "competentAuthority", "officialUrl", "lastVerifiedAt", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ProtectionCase": {
+      "title": "Migrant Protection Case",
+      "description": "Strictly restricted protection and referral dossier.",
+      "type": "object",
+      "properties": {
+        "caseReference": { "type": "string", "maxLength": 40, "pattern": "^MV-PRO-[0-9]{4}-[0-9]{4}$" },
+        "linkedReportId": { "type": "string", "maxLength": 128 },
+        "situationType": { "type": "string", "enum": ["Assistance juridique", "Protection contre la traite", "Assistance sociale", "Protection des mineurs", "Assistance psychologique", "Assistance consulaire", "Protection contre l'exploitation", "Assistance aux migrants vulnérables"] },
+        "urgency": { "type": "string", "enum": ["faible", "moyen", "eleve", "critique"] },
+        "identifiedNeed": { "type": "string", "maxLength": 2000 },
+        "competentService": { "type": "string", "maxLength": 200 },
+        "partnerOrganization": { "type": "string", "maxLength": 200 },
+        "referralDate": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["a_orienter", "orientation_proposee", "orientation_effectuee", "en_attente_reponse", "suivi_en_cours", "cloture"] },
+        "followUpOfficerId": { "type": "string", "maxLength": 128 },
+        "followUpOfficerName": { "type": "string", "maxLength": 120 },
+        "confidentialNotes": { "type": "string", "maxLength": 4000 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["caseReference", "situationType", "urgency", "identifiedNeed", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ReferralRecord": {
+      "title": "Protection Referral",
+      "description": "Restricted referral record linking a protection case to a specialized partner.",
+      "type": "object",
+      "properties": {
+        "protectionCaseId": { "type": "string", "maxLength": 128 },
+        "caseReference": { "type": "string", "maxLength": 40 },
+        "partnerId": { "type": "string", "maxLength": 128 },
+        "partnerName": { "type": "string", "maxLength": 180 },
+        "serviceType": { "type": "string", "maxLength": 120 },
+        "referralDate": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["a_orienter", "orientation_proposee", "orientation_effectuee", "en_attente_reponse", "suivi_en_cours", "cloture"] },
+        "outcomeNotes": { "type": "string", "maxLength": 2000 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["protectionCaseId", "caseReference", "partnerName", "serviceType", "referralDate", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "PartnerOrganization": {
+      "title": "Partner Organization",
+      "description": "Authorized referral and institutional partner directory entry.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 180 },
+        "category": { "type": "string", "maxLength": 100 },
+        "country": { "type": "string", "maxLength": 80 },
+        "region": { "type": "string", "maxLength": 80 },
+        "specialty": { "type": "string", "maxLength": 180 },
+        "contactEmail": { "type": "string", "maxLength": 180 },
+        "contactPhone": { "type": "string", "maxLength": 60 },
+        "agreementStatus": { "type": "string", "enum": ["actif", "en_discussion", "suspendu"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "country", "specialty", "agreementStatus", "createdBy", "createdAt", "updatedAt"]
+    },
+    "DocumentRecord": {
+      "title": "Document & Forensic Analysis Record",
+      "description": "Uploaded institutional or case document with OCR text, anomalies, and confidentiality.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 200 },
+        "fileName": { "type": "string", "maxLength": 200 },
+        "fileFormat": { "type": "string", "enum": ["PDF", "JPG", "JPEG", "PNG", "DOCX", "XLSX"] },
+        "fileSize": { "type": "number" },
+        "category": { "type": "string", "maxLength": 100 },
+        "confidentiality": { "type": "string", "enum": ["public_interne", "interne", "restreint", "strictement_confidentiel"] },
+        "version": { "type": "string", "maxLength": 20 },
+        "authorId": { "type": "string", "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "linkedCaseId": { "type": "string", "maxLength": 128 },
+        "storagePath": { "type": "string", "maxLength": 400 },
+        "downloadUrl": { "type": "string", "maxLength": 600 },
+        "extractedText": { "type": "string", "maxLength": 15000 },
+        "anomaliesDetected": { "type": "array" },
+        "annotations": { "type": "string", "maxLength": 4000 },
+        "comments": { "type": "string", "maxLength": 3000 },
+        "isPersonalData": { "type": "boolean" },
+        "externalAnalysisAuthorized": { "type": "boolean" },
+        "aiReportJson": { "type": "string", "maxLength": 20000 },
+        "aiVerdict": { "type": "string", "enum": ["authentique_probable", "douteux_a_verifier", "haut_risque_suspect", "indicateurs_fraude_majeurs"] },
+        "aiScore": { "type": "number" },
+        "aiAnalyzedAt": { "type": "string", "maxLength": 64 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "fileName", "fileFormat", "category", "confidentiality", "version", "authorId", "authorName", "isPersonalData", "externalAnalysisAuthorized", "createdBy", "createdAt", "updatedAt"]
+    },
+    "InternalNotification": {
+      "title": "Internal Notification",
+      "description": "Operational bell notification for observatory agents.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 180 },
+        "message": { "type": "string", "maxLength": 600 },
+        "eventType": { "type": "string", "maxLength": 80 },
+        "recipientId": { "type": "string", "maxLength": 128 },
+        "targetRole": { "type": "string", "maxLength": 60 },
+        "linkModule": { "type": "string", "maxLength": 60 },
+        "linkRecordId": { "type": "string", "maxLength": 128 },
+        "priority": { "type": "string", "enum": ["normale", "haute", "urgente"] },
+        "read": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "message", "eventType", "priority", "read", "createdBy", "createdAt"]
+    },
+    "AuditLogEntry": {
+      "title": "Immutable Audit Log Entry",
+      "description": "Append-only traceability entry for all sensitive actions.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "userEmail": { "type": "string", "maxLength": 180 },
+        "userName": { "type": "string", "maxLength": 120 },
+        "userRole": { "type": "string", "maxLength": 60 },
+        "actionType": { "type": "string", "maxLength": 80 },
+        "targetCollection": { "type": "string", "maxLength": 80 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "targetLabel": { "type": "string", "maxLength": 200 },
+        "previousValue": { "type": "string", "maxLength": 1000 },
+        "newValue": { "type": "string", "maxLength": 1000 },
+        "justification": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "userRole", "actionType", "targetCollection", "targetId", "createdAt"]
+    },
+    "LocationNode": {
+      "title": "Geographical Risk Location",
+      "description": "Aggregated regional/locality geographic reference without personal coordinates.",
+      "type": "object",
+      "properties": {
+        "country": { "type": "string", "maxLength": 80 },
+        "region": { "type": "string", "maxLength": 100 },
+        "locality": { "type": "string", "maxLength": 100 },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["country", "region", "locality", "latitude", "longitude", "createdBy", "createdAt", "updatedAt"]
+    },
+    "SystemSettings": {
+      "title": "System Settings",
+      "description": "Global observatory administration and data protection settings.",
+      "type": "object",
+      "properties": {
+        "organizationName": { "type": "string", "maxLength": 150 },
+        "retentionDays": { "type": "number" },
+        "sessionTimeoutMinutes": { "type": "number" },
+        "maxLoginAttempts": { "type": "number" },
+        "emailNotificationsEnabled": { "type": "boolean" },
+        "defaultLanguage": { "type": "string", "maxLength": 16 },
+        "supportedLanguages": { "type": "array" },
+        "securityIncidentContact": { "type": "string", "maxLength": 180 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationName", "retentionDays", "sessionTimeoutMinutes", "maxLoginAttempts", "emailNotificationsEnabled", "defaultLanguage", "updatedBy", "updatedAt"]
+    },
+    "AiAnalysisRecord": {
+      "title": "AI Analysis Record",
+      "description": "Migration Intelligence Assistant output subject to mandatory human verification.",
+      "type": "object",
+      "properties": {
+        "analysisType": { "type": "string", "enum": ["offre", "contrat", "message", "comparatif", "redaction", "tendances"] },
+        "inputSummary": { "type": "string", "maxLength": 1000 },
+        "aiOutput": { "type": "string", "maxLength": 15000 },
+        "disclaimer": { "type": "string", "maxLength": 300 },
+        "reviewStatus": { "type": "string", "enum": ["en_attente_revue", "acceptee", "corrigee", "rejetee"] },
+        "reviewerNotes": { "type": "string", "maxLength": 2000 },
+        "linkedCaseId": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["analysisType", "inputSummary", "aiOutput", "disclaimer", "reviewStatus", "createdBy", "createdAt", "updatedAt"]
+    },
+    "DossierRecord": {
+      "title": "Dossier de Vérification Multicanale",
+      "description": "Dossier analytique MV-DOS-YYYY-NNNN regroupant pièces, textes, URLs, emails, analyses IA et validation.",
+      "type": "object",
+      "properties": {
+        "dossierNumber": { "type": "string", "maxLength": 40, "pattern": "^MV-DOS-[0-9]{4}-[0-9]{4}$" },
+        "title": { "type": "string", "maxLength": 240 },
+        "category": { "type": "string", "enum": ["exploitation_moderne_tentative", "migration_irreguliere_tentative", "exploitation_moderne_victime", "migration_irreguliere_victime"] },
+        "indicatorIds": { "type": "array" },
+        "indicatorLabels": { "type": "array" },
+        "contentTypes": { "type": "array" },
+        "statut": { "type": "string", "enum": ["analyse_en_cours", "analyse_valide"] },
+        "originCountry": { "type": "string", "maxLength": 80 },
+        "destinationCountry": { "type": "string", "maxLength": 80 },
+        "region": { "type": "string", "maxLength": 100 },
+        "locality": { "type": "string", "maxLength": 100 },
+        "ageGroup": { "type": "string", "maxLength": 40 },
+        "dossierDate": { "type": "string", "maxLength": 20 },
+        "year": { "type": "number" },
+        "month": { "type": "number" },
+        "organizationName": { "type": "string", "maxLength": 200 },
+        "personInvolvedName": { "type": "string", "maxLength": 160 },
+        "assignedAgentId": { "type": "string", "maxLength": 128 },
+        "assignedAgentName": { "type": "string", "maxLength": 120 },
+        "rawTextContent": { "type": "string", "maxLength": 30000 },
+        "primaryUrl": { "type": "string", "maxLength": 500 },
+        "primaryEmail": { "type": "string", "maxLength": 180 },
+        "emailHeadersRaw": { "type": "string", "maxLength": 10000 },
+        "primaryPhone": { "type": "string", "maxLength": 60 },
+        "socialProfiles": { "type": "string", "maxLength": 1000 },
+        "artifactsJson": { "type": "string", "maxLength": 60000 },
+        "analysisJson": { "type": "string", "maxLength": 80000 },
+        "resourceVerificationsJson": { "type": "string", "maxLength": 50000 },
+        "credibilityAssessmentJson": { "type": "string", "maxLength": 10000 },
+        "conformityIndex": { "type": "number" },
+        "riskIndex": { "type": "number" },
+        "officialConclusion": { "type": "string", "maxLength": 160 },
+        "agentModifiedConclusion": { "type": "string", "maxLength": 300 },
+        "agentModifiedDecision": { "type": "string", "maxLength": 3000 },
+        "agentModifiedRecommendations": { "type": "string", "maxLength": 3000 },
+        "agentNotes": { "type": "string", "maxLength": 4000 },
+        "validatedById": { "type": "string", "maxLength": 128 },
+        "validatedByName": { "type": "string", "maxLength": 120 },
+        "validatedAt": { "type": "string", "maxLength": 40 },
+        "archivedAt": { "type": "string", "maxLength": 40 },
+        "archiveId": { "type": "string", "maxLength": 128 },
+        "legacySourceRef": { "type": "string", "maxLength": 160 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["dossierNumber", "title", "category", "indicatorIds", "indicatorLabels", "contentTypes", "statut", "originCountry", "destinationCountry", "ageGroup", "dossierDate", "year", "month", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ArchiveRecord": {
+      "title": "Archive Institutionnelle",
+      "description": "Archive permanente générée automatiquement lors de la validation finale d'un dossier.",
+      "type": "object",
+      "properties": {
+        "dossierId": { "type": "string", "maxLength": 128 },
+        "dossierNumber": { "type": "string", "maxLength": 40 },
+        "title": { "type": "string", "maxLength": 240 },
+        "category": { "type": "string", "enum": ["exploitation_moderne_tentative", "migration_irreguliere_tentative", "exploitation_moderne_victime", "migration_irreguliere_victime"] },
+        "indicatorIds": { "type": "array" },
+        "indicatorLabels": { "type": "array" },
+        "country": { "type": "string", "maxLength": 80 },
+        "destinationCountry": { "type": "string", "maxLength": 80 },
+        "year": { "type": "number" },
+        "month": { "type": "number" },
+        "dossierDate": { "type": "string", "maxLength": 20 },
+        "conformityIndex": { "type": "number" },
+        "riskIndex": { "type": "number" },
+        "officialConclusion": { "type": "string", "maxLength": 200 },
+        "proposedDecision": { "type": "string", "maxLength": 3000 },
+        "originalFileNames": { "type": "array" },
+        "originalDownloadUrls": { "type": "array" },
+        "snapshotJson": { "type": "string", "maxLength": 90000 },
+        "validatedById": { "type": "string", "maxLength": 128 },
+        "validatedByName": { "type": "string", "maxLength": 120 },
+        "validatedAt": { "type": "string", "maxLength": 40 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["dossierId", "dossierNumber", "title", "category", "indicatorIds", "indicatorLabels", "country", "destinationCountry", "year", "month", "dossierDate", "conformityIndex", "riskIndex", "officialConclusion", "proposedDecision", "originalFileNames", "originalDownloadUrls", "snapshotJson", "validatedById", "validatedByName", "validatedAt", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ActualiteRecord": {
+      "title": "Journal d'Actualités Migratoires",
+      "description": "Article ou dépêche suivie sur l'exploitation moderne, la traite et les politiques migratoires.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 240 },
+        "sourceName": { "type": "string", "maxLength": 160 },
+        "sourceUrl": { "type": "string", "maxLength": 500 },
+        "publishedDate": { "type": "string", "maxLength": 20 },
+        "topic": { "type": "string", "maxLength": 80 },
+        "country": { "type": "string", "maxLength": 80 },
+        "summary": { "type": "string", "maxLength": 12000 },
+        "suggestedCategory": { "type": "string", "enum": ["exploitation_moderne_tentative", "migration_irreguliere_tentative", "exploitation_moderne_victime", "migration_irreguliere_victime"] },
+        "linkedDossierId": { "type": "string", "maxLength": 128 },
+        "linkedDossierNumber": { "type": "string", "maxLength": 40 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "sourceName", "sourceUrl", "publishedDate", "topic", "country", "summary", "suggestedCategory", "createdBy", "createdAt", "updatedAt"]
+    },
+    "CustomIndicatorRecord": {
+      "title": "Indicateur Personnalisé",
+      "description": "Indicateur analytique complémentaire rattaché à l'une des 4 catégories principales.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 40 },
+        "categoryId": { "type": "string", "enum": ["exploitation_moderne_tentative", "migration_irreguliere_tentative", "exploitation_moderne_victime", "migration_irreguliere_victime"] },
+        "indicatorGroup": { "type": "string", "maxLength": 120 },
+        "label": { "type": "string", "maxLength": 220 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "severity": { "type": "string", "enum": ["faible", "moyen", "eleve", "critique"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "categoryId", "indicatorGroup", "label", "description", "severity", "createdBy", "createdAt", "updatedAt"]
+    },
+    "TrainingModuleRecord": {
+      "title": "Module de Formation Migration Vigilance",
+      "description": "Module pédagogique officiel de la formation externe sur 5 jours (10 sections structurées).",
+      "type": "object",
+      "properties": {
+        "dayNumber": { "type": "integer" },
+        "moduleNumber": { "type": "integer" },
+        "title": { "type": "string", "maxLength": 240 },
+        "axisName": { "type": "string", "maxLength": 200 },
+        "estimatedMinutes": { "type": "integer" },
+        "objectives": { "type": "array" },
+        "introduction": { "type": "string", "maxLength": 8000 },
+        "detailedContentJson": { "type": "string", "maxLength": 50000 },
+        "definitionsJson": { "type": "string", "maxLength": 16000 },
+        "practicalExamplesJson": { "type": "string", "maxLength": 20000 },
+        "caseStudiesJson": { "type": "string", "maxLength": 30000 },
+        "illustrationKey": { "type": "string", "maxLength": 120 },
+        "illustrationCaption": { "type": "string", "maxLength": 400 },
+        "keyTakeaways": { "type": "array" },
+        "resourceLabels": { "type": "array" },
+        "audioScript": { "type": "string", "maxLength": 8000 },
+        "extractedSourcesJson": { "type": "string", "maxLength": 30000 },
+        "extractionUpdatedAt": { "type": "string", "maxLength": 40 },
+        "published": { "type": "boolean" },
+        "trainerNotes": { "type": "string", "maxLength": 4000 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["dayNumber", "moduleNumber", "title", "axisName", "estimatedMinutes", "objectives", "introduction", "detailedContentJson", "definitionsJson", "practicalExamplesJson", "caseStudiesJson", "illustrationKey", "illustrationCaption", "keyTakeaways", "resourceLabels", "published", "createdBy", "createdAt", "updatedAt"]
+    },
+    "TrainingResourceRecord": {
+      "title": "Ressource Documentaire Pédagogique",
+      "description": "Manuel, guide, fiche pratique ou support de sensibilisation téléchargeable dans l'espace de formation.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 240 },
+        "category": { "type": "string", "enum": ["manuel_formation", "guide_indicateurs_exploitation", "guide_prevention_arnaques", "fiche_verif_offres", "fiche_verif_agences", "fiche_analyse_documentaire", "repertoire_protection", "support_sensibilisation"] },
+        "dayNumber": { "type": "integer" },
+        "fileFormat": { "type": "string", "enum": ["PDF", "DOCX", "FICHE_INTERACTIVE"] },
+        "summary": { "type": "string", "maxLength": 2000 },
+        "storagePath": { "type": "string", "maxLength": 400 },
+        "downloadUrl": { "type": "string", "maxLength": 1000 },
+        "contentBody": { "type": "string", "maxLength": 40000 },
+        "published": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "dayNumber", "fileFormat", "summary", "published", "createdBy", "createdAt", "updatedAt"]
+    },
+    "TrainingExerciseRecord": {
+      "title": "Exercice Pratique de Formation",
+      "description": "Exercice interactif ou projetable (analyse documentaire, études de cas, indicateurs, simulation, plan d'action).",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 240 },
+        "exerciseType": { "type": "string", "enum": ["analyse_documents", "etudes_cas", "identification_indicateurs", "verification_offres_emploi", "analyse_proposition_migratoire", "simulation_communautaire", "construction_plan_action"] },
+        "dayNumber": { "type": "integer" },
+        "moduleNumber": { "type": "integer" },
+        "durationMinutes": { "type": "integer" },
+        "scenarioText": { "type": "string", "maxLength": 15000 },
+        "questionsJson": { "type": "string", "maxLength": 15000 },
+        "correctionGuide": { "type": "string", "maxLength": 15000 },
+        "attachmentUrl": { "type": "string", "maxLength": 1000 },
+        "attachmentName": { "type": "string", "maxLength": 200 },
+        "published": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "exerciseType", "dayNumber", "moduleNumber", "durationMinutes", "scenarioText", "questionsJson", "correctionGuide", "published", "createdBy", "createdAt", "updatedAt"]
+    },
+    "LearnerEnrollment": {
+      "title": "Inscription et Dossier Apprenant",
+      "description": "Inscription d'un apprenant au programme de formation avec validation administrative obligatoire, suivi et gestion complète (validation, retrait du cours, suspension).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "firstName": { "type": "string", "maxLength": 80 },
+        "lastName": { "type": "string", "maxLength": 80 },
+        "fullName": { "type": "string", "maxLength": 160 },
+        "email": { "type": "string", "maxLength": 180 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "phoneDigits": { "type": "string", "maxLength": 32 },
+        "country": { "type": "string", "maxLength": 100 },
+        "organization": { "type": "string", "maxLength": 180 },
+        "authProvider": { "type": "string", "enum": ["google", "apple", "email", "phone", "admin_added"] },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected", "suspended", "removed"] },
+        "allowedModules": { "type": "array" },
+        "completedModules": { "type": "array" },
+        "createdByAdmin": { "type": "boolean" },
+        "claimId": { "type": "string", "maxLength": 128 },
+        "adminNotes": { "type": "string", "maxLength": 500 },
+        "removalReason": { "type": "string", "maxLength": 400 },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "reviewedByName": { "type": "string", "maxLength": 120 },
+        "reviewedAt": { "type": "string", "maxLength": 40 },
+        "lastLoginAt": { "type": "string", "maxLength": 40 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "firstName", "lastName", "fullName", "email", "phone", "phoneDigits", "country", "organization", "authProvider", "status", "allowedModules", "completedModules", "createdByAdmin", "createdBy", "createdAt", "updatedAt"]
+    },
+    "LearnerClaim": {
+      "title": "Jeton de Reconnaissance Apprenant",
+      "description": "Index privé permettant de reconnaître un apprenant pré-ajouté par e-mail ou téléphone sans exposer la liste des apprenants.",
+      "type": "object",
+      "properties": {
+        "learnerDocId": { "type": "string", "maxLength": 128 },
+        "claimType": { "type": "string", "enum": ["email", "phone"] },
+        "emailLower": { "type": "string", "maxLength": 180 },
+        "phoneDigits": { "type": "string", "maxLength": 32 },
+        "phoneE164": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected", "suspended", "removed"] },
+        "activatedUid": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["learnerDocId", "claimType", "status", "createdBy", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Operational non-PII agent profiles and RBAC role assignments."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated PII and security state per agent."
+    },
+    "/invitations/{invitationId}": {
+      "schema": { "$ref": "#/entities/AgentInvitation" },
+      "description": "Admin-issued agent invitations for closed registration."
+    },
+    "/roles/{roleId}": {
+      "schema": { "$ref": "#/entities/RoleDefinition" },
+      "description": "Institutional RBAC roles catalog."
+    },
+    "/permissions/{permissionId}": {
+      "schema": { "$ref": "#/entities/PermissionDefinition" },
+      "description": "Granular permissions catalog."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/MigrationReport" },
+      "description": "Centralized migration risk reports."
+    },
+    "/reports/{reportId}/history/{entryId}": {
+      "schema": { "$ref": "#/entities/ReportHistoryEntry" },
+      "description": "Immutable history entries for a specific report."
+    },
+    "/verificationCases/{caseId}": {
+      "schema": { "$ref": "#/entities/VerificationCase" },
+      "description": "Migration Fact-Checking Unit verification dossiers."
+    },
+    "/verificationSources/{sourceId}": {
+      "schema": { "$ref": "#/entities/VerificationSource" },
+      "description": "Institutional and case verification sources."
+    },
+    "/organizations/{orgId}": {
+      "schema": { "$ref": "#/entities/OrganizationRecord" },
+      "description": "Monitored organizations and recruiters."
+    },
+    "/migrationOffers/{offerId}": {
+      "schema": { "$ref": "#/entities/MigrationOffer" },
+      "description": "Cataloged migration offers."
+    },
+    "/suspiciousContents/{contentId}": {
+      "schema": { "$ref": "#/entities/SuspiciousContent" },
+      "description": "Digital Migration Watch suspicious public content records."
+    },
+    "/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/InstitutionalAlert" },
+      "description": "Institutional vigilance alerts."
+    },
+    "/riskCategories/{catId}": {
+      "schema": { "$ref": "#/entities/RiskCategory" },
+      "description": "Fraudulent practices and risk categories."
+    },
+    "/migrationProcedures/{procId}": {
+      "schema": { "$ref": "#/entities/MigrationProcedure" },
+      "description": "Official migration procedure library."
+    },
+    "/protectionCases/{caseId}": {
+      "schema": { "$ref": "#/entities/ProtectionCase" },
+      "description": "Confidential migrant protection and referral dossiers."
+    },
+    "/referrals/{referralId}": {
+      "schema": { "$ref": "#/entities/ReferralRecord" },
+      "description": "Confidential referral records linked to protection cases."
+    },
+    "/partners/{partnerId}": {
+      "schema": { "$ref": "#/entities/PartnerOrganization" },
+      "description": "Referral and institutional partners."
+    },
+    "/documents/{docId}": {
+      "schema": { "$ref": "#/entities/DocumentRecord" },
+      "description": "Document center and forensic analysis records."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/InternalNotification" },
+      "description": "Internal agent notifications."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogEntry" },
+      "description": "Immutable activity audit log."
+    },
+    "/locations/{locId}": {
+      "schema": { "$ref": "#/entities/LocationNode" },
+      "description": "Aggregated geographic locations for risk mapping."
+    },
+    "/systemSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/SystemSettings" },
+      "description": "Global observatory security and retention configuration."
+    },
+    "/aiAnalyses/{analysisId}": {
+      "schema": { "$ref": "#/entities/AiAnalysisRecord" },
+      "description": "Human-reviewed AI analysis outputs."
+    },
+    "/dossiers/{dossierId}": {
+      "schema": { "$ref": "#/entities/DossierRecord" },
+      "description": "Multichannel verification dossiers across the 4 analytical categories."
+    },
+    "/archives/{archiveId}": {
+      "schema": { "$ref": "#/entities/ArchiveRecord" },
+      "description": "Validated institutional archives organized by year, month, and category."
+    },
+    "/actualites/{actualiteId}": {
+      "schema": { "$ref": "#/entities/ActualiteRecord" },
+      "description": "Migration intelligence news feed records."
+    },
+    "/indicateurs/{indicatorId}": {
+      "schema": { "$ref": "#/entities/CustomIndicatorRecord" },
+      "description": "Custom indicators bound to one of the 4 core categories."
+    },
+    "/trainingModules/{moduleId}": {
+      "schema": { "$ref": "#/entities/TrainingModuleRecord" },
+      "description": "Publicly readable 5-day community training curriculum modules managed by authorized trainers."
+    },
+    "/trainingResources/{resourceId}": {
+      "schema": { "$ref": "#/entities/TrainingResourceRecord" },
+      "description": "Publicly readable downloadable pedagogical resources (manuals, guides, checklists, awareness kits)."
+    },
+    "/trainingExercises/{exerciseId}": {
+      "schema": { "$ref": "#/entities/TrainingExerciseRecord" },
+      "description": "Publicly readable practical training exercises and case simulations managed by trainers."
+    },
+    "/learners/{learnerId}": {
+      "schema": { "$ref": "#/entities/LearnerEnrollment" },
+      "description": "Protected learner enrollments requiring admin validation prior to training access."
+    },
+    "/learnerClaims/{claimId}": {
+      "schema": { "$ref": "#/entities/LearnerClaim" },
+      "description": "Private lookup claims matching admin-added learners by email or phone."
+    }
+  }
+}

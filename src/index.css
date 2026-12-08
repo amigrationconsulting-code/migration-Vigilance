@@ -1,0 +1,204 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-editorial: 'Fraunces', Georgia, 'Times New Roman', serif;
+    --font-sans: 'Public Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    font-family: var(--font-sans);
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-editorial {
+    font-family: var(--font-editorial);
+  }
+
+  .font-mono, .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .training-portal {
+    font-family: 'Open Sans', system-ui, -apple-system, sans-serif;
+  }
+
+  .training-portal h1,
+  .training-portal h2,
+  .training-portal h3,
+  .training-portal h4,
+  .font-poppins {
+    font-family: 'Poppins', system-ui, -apple-system, sans-serif;
+  }
+
+  .font-opensans {
+    font-family: 'Open Sans', system-ui, -apple-system, sans-serif;
+  }
+
+  /* Responsive typography rules for Training Portal (Mobile < 768px: 18px titles, 15px subtitles, 14px paragraphs; larger hero titles; Tablet & Desktop generously readable) */
+  @media (max-width: 767px) {
+    .training-portal h1.mv-hero-title,
+    .training-portal .mv-hero-title {
+      font-size: 26px !important;
+      line-height: 1.18 !important;
+    }
+
+    .training-portal p.mv-hero-subtitle,
+    .training-portal .mv-hero-subtitle {
+      font-size: 17px !important;
+      line-height: 1.4 !important;
+    }
+
+    .training-portal h1,
+    .training-portal .mv-title {
+      font-size: 18px !important;
+      line-height: 1.3 !important;
+    }
+
+    .training-portal h2,
+    .training-portal h3,
+    .training-portal dt,
+    .training-portal .mv-subtitle {
+      font-size: 15px !important;
+      line-height: 1.38 !important;
+    }
+
+    .training-portal p:not(.mv-eyebrow):not(.mv-caption):not(.mv-hero-subtitle),
+    .training-portal li,
+    .training-portal dd,
+    .training-portal .mv-body {
+      font-size: 14px !important;
+      line-height: 1.62 !important;
+    }
+  }
+
+  @media (min-width: 768px) and (max-width: 1023px) {
+    .training-portal h1.mv-hero-title,
+    .training-portal .mv-hero-title {
+      font-size: 34px;
+      line-height: 1.15;
+    }
+
+    .training-portal p.mv-hero-subtitle,
+    .training-portal .mv-hero-subtitle {
+      font-size: 20px;
+      line-height: 1.38;
+    }
+
+    .training-portal h1,
+    .training-portal .mv-title {
+      font-size: 26px;
+      line-height: 1.25;
+    }
+
+    .training-portal h2,
+    .training-portal .mv-subtitle {
+      font-size: 20px;
+      line-height: 1.32;
+    }
+
+    .training-portal h3,
+    .training-portal dt {
+      font-size: 17px;
+      line-height: 1.38;
+    }
+
+    .training-portal p:not(.mv-eyebrow):not(.mv-caption):not(.mv-hero-subtitle),
+    .training-portal li,
+    .training-portal dd,
+    .training-portal .mv-body {
+      font-size: 15.5px;
+      line-height: 1.65;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .training-portal h1.mv-hero-title,
+    .training-portal .mv-hero-title {
+      font-size: 42px;
+      line-height: 1.12;
+    }
+
+    .training-portal p.mv-hero-subtitle,
+    .training-portal .mv-hero-subtitle {
+      font-size: 22px;
+      line-height: 1.4;
+    }
+
+    .training-portal h1,
+    .training-portal .mv-title {
+      font-size: 32px;
+      line-height: 1.2;
+    }
+
+    .training-portal h2,
+    .training-portal .mv-subtitle {
+      font-size: 22px;
+      line-height: 1.3;
+    }
+
+    .training-portal h3,
+    .training-portal dt {
+      font-size: 18px;
+      line-height: 1.35;
+    }
+
+    .training-portal p:not(.mv-eyebrow):not(.mv-caption):not(.mv-hero-subtitle),
+    .training-portal li,
+    .training-portal dd,
+    .training-portal .mv-body {
+      font-size: 16px;
+      line-height: 1.68;
+    }
+  }
+}
+
+@keyframes mvKenBurns {
+  0% {
+    transform: scale(1) translate3d(0%, 0%, 0);
+  }
+  50% {
+    transform: scale(1.08) translate3d(-1.5%, -1%, 0);
+  }
+  100% {
+    transform: scale(1.02) translate3d(1%, 0.5%, 0);
+  }
+}
+
+@keyframes mvEqPulse {
+  0%, 100% {
+    transform: scaleY(0.32);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.animate-kenburns {
+  animation: mvKenBurns 18s ease-in-out infinite alternate;
+}
+
+.mv-eq-bar {
+  transform-origin: bottom center;
+  animation: mvEqPulse 0.85s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-kenburns,
+  .mv-eq-bar {
+    animation: none !important;
+  }
+}

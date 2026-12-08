@@ -1,0 +1,1062 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================
+    // GLOBAL HARDENED PRIMITIVES (Eight Pillars)
+    // =========================================================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'a.migrationconsulting@gmail.com';
+    }
+
+    function hasUserDoc() {
+      return isVerifiedUser() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isActiveAgent() {
+      return isBootstrappedAdmin() || (hasUserDoc() && userDoc().status == 'active');
+    }
+
+    function isSuperAdmin() {
+      return isBootstrappedAdmin() || (hasUserDoc() && userDoc().role == 'super_admin' && userDoc().status == 'active');
+    }
+
+    function hasRole(allowedRoles) {
+      return isBootstrappedAdmin() || (isActiveAgent() && userDoc().role in allowedRoles);
+    }
+
+    function isValidStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidOptNum(data, key) {
+      return !(key in data) || (data[key] is number && data[key] >= 0 && data[key] <= 1000000000000);
+    }
+
+    function isValidStrList(listVal, maxItems, maxItemLen) {
+      return listVal is list && listVal.size() <= maxItems && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= maxItemLen));
+    }
+
+    function isValidOptStrList(data, key, maxItems, maxItemLen) {
+      return !(key in data) || isValidStrList(data[key], maxItems, maxItemLen);
+    }
+
+    function isValidRoleCode(role) {
+      return role in ['super_admin', 'director', 'fact_checker', 'digital_watch', 'data_research', 'protection_officer', 'comms_agent'];
+    }
+
+    function isValidClassification(val) {
+      return val in ['non_evalue', 'verifie', 'partiellement_verifie', 'non_verifie', 'suspect', 'frauduleux_confirme'];
+    }
+
+    function isValidOrgStatus(val) {
+      return val in ['verifie', 'partiellement_verifie', 'non_verifie', 'suspect', 'frauduleux_confirme'];
+    }
+
+    function validCreateTimestamps(data) {
+      return data.createdAt == request.time && data.updatedAt == request.time;
+    }
+
+    function validUpdateTimestamps(data, prev) {
+      return data.createdAt == prev.createdAt && data.updatedAt == request.time;
+    }
+
+    // =========================================================
+    // VALIDATION BLUEPRINTS
+    // =========================================================
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'unit', 'status', 'permissions', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'role', 'unit', 'status', 'permissions', 'invitationId', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isValidStr(data.displayName, 2, 120)
+        && isValidRoleCode(data.role)
+        && isValidStr(data.unit, 2, 120)
+        && data.status in ['active', 'suspended', 'disabled']
+        && isValidStrList(data.permissions, 30, 80)
+        && isValidOptStr(data, 'invitationId', 128);
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'email', 'mfaEnabled', 'emailVerified', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'phone', 'mfaEnabled', 'emailVerified', 'lastLoginAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isValidStr(data.email, 3, 180)
+        && isValidOptStr(data, 'phone', 40)
+        && data.mfaEnabled is bool
+        && data.emailVerified is bool
+        && isValidOptStr(data, 'lastLoginAt', 64);
+    }
+
+    function isValidInvitation(data) {
+      return data.keys().hasAll(['email', 'displayName', 'role', 'unit', 'status', 'invitedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'role', 'unit', 'status', 'invitedBy', 'createdAt', 'updatedAt'])
+        && isValidStr(data.email, 3, 180)
+        && isValidStr(data.displayName, 2, 120)
+        && isValidRoleCode(data.role)
+        && isValidStr(data.unit, 2, 120)
+        && data.status in ['pending', 'accepted', 'revoked']
+        && isValidId(data.invitedBy);
+    }
+
+    function isValidRoleDef(data) {
+      return data.keys().hasAll(['code', 'label', 'description', 'permissions', 'updatedAt'])
+        && data.keys().hasOnly(['code', 'label', 'description', 'permissions', 'updatedAt'])
+        && isValidStr(data.code, 2, 64)
+        && isValidStr(data.label, 2, 120)
+        && isValidStr(data.description, 2, 500)
+        && isValidStrList(data.permissions, 30, 80);
+    }
+
+    function isValidPermissionDef(data) {
+      return data.keys().hasAll(['code', 'module', 'description', 'updatedAt'])
+        && data.keys().hasOnly(['code', 'module', 'description', 'updatedAt'])
+        && isValidStr(data.code, 2, 80)
+        && isValidStr(data.module, 2, 80)
+        && isValidStr(data.description, 2, 300);
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['referenceNumber', 'receivedAt', 'receptionChannel', 'country', 'region', 'locality', 'riskType', 'description', 'urgency', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['referenceNumber', 'receivedAt', 'reporterName', 'reporterContact', 'receptionChannel', 'country', 'region', 'locality', 'riskType', 'description', 'organizationName', 'entityImplicated', 'url', 'platform', 'amountRequested', 'currency', 'incidentDate', 'urgency', 'assignedAgentId', 'assignedAgentName', 'status', 'mergedIntoId', 'mergedFromIds', 'attachmentNames', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.referenceNumber is string && data.referenceNumber.size() <= 40 && data.referenceNumber.matches('^MV-SIG-[0-9]{4}-[0-9]{4}$')
+        && isValidStr(data.receivedAt, 4, 40)
+        && isValidOptStr(data, 'reporterName', 120)
+        && isValidOptStr(data, 'reporterContact', 160)
+        && isValidStr(data.receptionChannel, 2, 80)
+        && isValidStr(data.country, 2, 80)
+        && isValidStr(data.region, 2, 80)
+        && isValidStr(data.locality, 1, 100)
+        && isValidStr(data.riskType, 2, 100)
+        && isValidStr(data.description, 5, 5000)
+        && isValidOptStr(data, 'organizationName', 180)
+        && isValidOptStr(data, 'entityImplicated', 180)
+        && isValidOptStr(data, 'url', 500)
+        && isValidOptStr(data, 'platform', 80)
+        && isValidOptNum(data, 'amountRequested')
+        && isValidOptStr(data, 'currency', 16)
+        && isValidOptStr(data, 'incidentDate', 40)
+        && data.urgency in ['faible', 'moyen', 'eleve', 'critique']
+        && isValidOptStr(data, 'assignedAgentId', 128)
+        && isValidOptStr(data, 'assignedAgentName', 120)
+        && data.status in ['nouveau', 'a_examiner', 'en_cours_analyse', 'en_attente_infos', 'transmis_analyste', 'transmis_protection', 'cloture', 'archive']
+        && isValidOptStr(data, 'mergedIntoId', 128)
+        && isValidOptStrList(data, 'mergedFromIds', 20, 128)
+        && isValidOptStrList(data, 'attachmentNames', 15, 200)
+        && isValidId(data.createdBy);
+    }
+
+    function isValidReportHistory(data) {
+      return data.keys().hasAll(['action', 'actorId', 'actorName', 'details', 'createdAt'])
+        && data.keys().hasOnly(['action', 'actorId', 'actorName', 'details', 'createdAt'])
+        && isValidStr(data.action, 2, 160)
+        && isValidId(data.actorId)
+        && isValidStr(data.actorName, 2, 120)
+        && isValidStr(data.details, 1, 1000);
+    }
+
+    function isValidVerificationCase(data) {
+      return data.keys().hasAll(['caseNumber', 'proposalType', 'organizationName', 'originCountry', 'destinationCountry', 'promiseSummary', 'priority', 'classification', 'workflowStatus', 'openedAt', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['caseNumber', 'sourceReportId', 'sourceReportRef', 'proposalType', 'organizationName', 'originCountry', 'destinationCountry', 'sector', 'promiseSummary', 'amountRequested', 'currency', 'contactInfo', 'website', 'socialLinks', 'assignedAnalystId', 'assignedAnalystName', 'openedAt', 'dueDate', 'priority', 'classification', 'classificationJustification', 'workflowStatus', 'confirmedFacts', 'unconfirmedElements', 'hypotheses', 'anomaliesIdentified', 'risksIdentified', 'recommendations', 'analystConclusion', 'validatorId', 'validatorName', 'validatedAt', 'validatorComment', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.caseNumber is string && data.caseNumber.size() <= 40 && data.caseNumber.matches('^MV-FC-[0-9]{4}-[0-9]{4}$')
+        && isValidOptStr(data, 'sourceReportId', 128)
+        && isValidOptStr(data, 'sourceReportRef', 40)
+        && isValidStr(data.proposalType, 2, 100)
+        && isValidStr(data.organizationName, 1, 180)
+        && isValidStr(data.originCountry, 2, 80)
+        && isValidStr(data.destinationCountry, 2, 80)
+        && isValidOptStr(data, 'sector', 100)
+        && isValidStr(data.promiseSummary, 5, 2000)
+        && isValidOptNum(data, 'amountRequested')
+        && isValidOptStr(data, 'currency', 16)
+        && isValidOptStr(data, 'contactInfo', 300)
+        && isValidOptStr(data, 'website', 400)
+        && isValidOptStr(data, 'socialLinks', 400)
+        && isValidOptStr(data, 'assignedAnalystId', 128)
+        && isValidOptStr(data, 'assignedAnalystName', 120)
+        && isValidStr(data.openedAt, 4, 40)
+        && isValidOptStr(data, 'dueDate', 40)
+        && data.priority in ['basse', 'moyenne', 'haute', 'urgente']
+        && isValidClassification(data.classification)
+        && isValidOptStr(data, 'classificationJustification', 3000)
+        && data.workflowStatus in ['brouillon', 'en_analyse', 'soumis_validation', 'complements_demandes', 'a_corriger', 'approuve', 'refuse']
+        && isValidOptStr(data, 'confirmedFacts', 4000)
+        && isValidOptStr(data, 'unconfirmedElements', 4000)
+        && isValidOptStr(data, 'hypotheses', 3000)
+        && isValidOptStr(data, 'anomaliesIdentified', 3000)
+        && isValidOptStr(data, 'risksIdentified', 3000)
+        && isValidOptStr(data, 'recommendations', 3000)
+        && isValidOptStr(data, 'analystConclusion', 3000)
+        && isValidOptStr(data, 'validatorId', 128)
+        && isValidOptStr(data, 'validatorName', 120)
+        && isValidOptStr(data, 'validatedAt', 40)
+        && isValidOptStr(data, 'validatorComment', 1500)
+        && isValidId(data.createdBy);
+    }
+
+    function isValidVerificationSource(data) {
+      return data.keys().hasAll(['name', 'country', 'category', 'officialUrl', 'reliabilityLevel', 'lastVerifiedAt', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'country', 'category', 'domain', 'officialUrl', 'publicContact', 'reliabilityLevel', 'lastVerifiedAt', 'internalNotes', 'linkedCaseId', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidStr(data.name, 2, 180)
+        && isValidStr(data.country, 2, 80)
+        && data.category in ['ministere', 'service_immigration', 'ambassade', 'consulat', 'universite', 'service_emploi', 'organisation_internationale', 'recruteur_autorise', 'autre']
+        && isValidOptStr(data, 'domain', 120)
+        && isValidStr(data.officialUrl, 4, 500)
+        && isValidOptStr(data, 'publicContact', 300)
+        && data.reliabilityLevel in ['elevee', 'moyenne', 'a_verifier']
+        && isValidStr(data.lastVerifiedAt, 4, 40)
+        && isValidOptStr(data, 'internalNotes', 2000)
+        && isValidOptStr(data, 'linkedCaseId', 128)
+        && isValidId(data.createdBy);
+    }
+
+    function isValidOrganization(data) {
+      return data.keys().hasAll(['name', 'country', 'sector', 'verificationStatus', 'contestStatus', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'country', 'businessAddress', 'website', 'sector', 'verificationStatus', 'sourcesConsulted', 'contestStatus', 'contestNotes', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidStr(data.name, 2, 180)
+        && isValidStr(data.country, 2, 80)
+        && isValidOptStr(data, 'businessAddress', 300)
+        && isValidOptStr(data, 'website', 400)
+        && isValidStr(data.sector, 2, 120)
+        && isValidOrgStatus(data.verificationStatus)
+        && isValidOptStr(data, 'sourcesConsulted', 1000)
+        && data.contestStatus in ['aucune', 'contestation_recue', 'en_revision', 'rectifiee']
+        && isValidOptStr(data, 'contestNotes', 1500)
+        && isValidId(data.createdBy);
+    }
+
+    function isValidMigrationOffer(data) {
+      return data.keys().hasAll(['offerType', 'title', 'destinationCountry', 'organizationName', 'verificationStatus', 'recordedAt', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['offerType', 'title', 'destinationCountry', 'sector', 'announcedConditions', 'amountRequested', 'currency', 'organizationId', 'organizationName', 'verificationStatus', 'recordedAt', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidStr(data.offerType, 2, 100)
+        && isValidStr(data.title, 2, 200)
+        && isValidStr(data.destinationCountry, 2, 80)
+        && isValidOptStr(data, 'sector', 100)
+        && isValidOptStr(data, 'announcedConditions', 2000)
+        && isValidOptNum(data, 'amountRequested')
+        && isValidOptStr(data, 'currency', 16)
+        && isValidOptStr(data, 'organizationId', 128)
+        && isValidStr(data.organizationName, 1, 180)
+        && isValidOrgStatus(data.verificationStatus)
+        && isValidStr(data.recordedAt, 4, 40)
+        && isValidId(data.createdBy);
+    }
+
+    function isValidSuspiciousContent(data) {
+      return data.keys().hasAll(['title', 'platform', 'url', 'publishedDate', 'riskClassification', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'platform', 'url', 'publishedDate', 'mentionedAccounts', 'riskClassification', 'analyticalNotes', 'status', 'linkedReportId', 'linkedCaseId', 'screenshotRef', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidStr(data.title, 2, 200)
+        && data.platform in ['Facebook', 'TikTok', 'Instagram', 'Telegram', 'Site Internet', 'Plateforme de recrutement', 'Forum public']
+        && isValidStr(data.url, 4, 500)
+        && isValidStr(data.publishedDate, 4, 40)
+        && isValidOptStr(data, 'mentionedAccounts', 300)
+        && isValidStr(data.riskClassification, 2, 100)
+        && isValidOptStr(data, 'analyticalNotes', 3000)
+        && data.status in ['enregistre', 'en_analyse', 'associe_signalement', 'transmis_fact_checking', 'verifie']
+        && isValidOptStr(data, 'linkedReportId', 128)
+        && isValidOptStr(data, 'linkedCaseId', 128)
+        && isValidOptStr(data, 'screenshotRef', 500)
+        && isValidId(data.createdBy);
+    }
+
+    function isValidAlert(data) {
+      return data.keys().hasAll(['alertNumber', 'title', 'category', 'summary', 'disseminationLevel', 'workflowStatus', 'preparedBy', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['alertNumber', 'title', 'category', 'summary', 'verifiedInfo', 'identifiedRisks', 'recommendations', 'sources', 'disseminationLevel', 'workflowStatus', 'linkedCaseId', 'preparedBy', 'preparedByName', 'reviewedBy', 'validatedBy', 'validatorName', 'publishedDate', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidStr(data.alertNumber, 4, 40)
+        && isValidStr(data.title, 3, 220)
+        && data.category in ['Alerte préventive', 'Fausse offre d\'emploi', 'Fausse procédure de visa', 'Usurpation d\'identité', 'Nouvelle méthode d\'escroquerie', 'Proposition migratoire dangereuse']
+        && isValidStr(data.summary, 5, 2000)
+        && isValidOptStr(data, 'verifiedInfo', 4000)
+        && isValidOptStr(data, 'identifiedRisks', 3000)
+        && isValidOptStr(data, 'recommendations', 3000)
+        && isValidOptStr(data, 'sources', 2000)
+        && data.disseminationLevel in ['interne_confidentiel', 'partage_institutionnel_restreint', 'public_valide']
+        && data.workflowStatus in ['brouillon', 'en_verification', 'en_attente_validation', 'validee', 'rejetee']
+        && isValidOptStr(data, 'linkedCaseId', 128)
+        && isValidId(data.preparedBy)
+        && isValidOptStr(data, 'preparedByName', 120)
+        && isValidOptStr(data, 'reviewedBy', 128)
+        && isValidOptStr(data, 'validatedBy', 128)
+        && isValidOptStr(data, 'validatorName', 120)
+        && isValidOptStr(data, 'publishedDate', 40)
+        && isValidId(data.createdBy);
+    }
+
+    function isValidRiskCategory(data) {
+      return data.keys().hasAll(['name', 'code', 'description', 'severityDefault', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'code', 'description', 'indicators', 'severityDefault', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidStr(data.name, 2, 140)
+        && isValidStr(data.code, 2, 60)
+        && isValidStr(data.description, 3, 1500)
+        && isValidOptStr(data, 'indicators', 1500)
+        && data.severityDefault in ['faible', 'moyen', 'eleve', 'critique']
+        && isValidId(data.createdBy);
+    }
+
+    function isValidProcedure(data) {
+      return data.keys().hasAll(['country', 'procedureType', 'officialConditions', 'competentAuthority', 'officialUrl', 'lastVerifiedAt', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['country', 'procedureType', 'officialConditions', 'requiredDocuments', 'competentAuthority', 'officialFees', 'announcedTimelines', 'officialUrl', 'lastVerifiedAt', 'updatedBy', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidStr(data.country, 2, 80)
+        && isValidStr(data.procedureType, 2, 120)
+        && isValidStr(data.officialConditions, 5, 4000)
+        && isValidOptStr(data, 'requiredDocuments', 3000)
+        && isValidStr(data.competentAuthority, 2, 200)
+        && isValidOptStr(data, 'officialFees', 400)
+        && isValidOptStr(data, 'announcedTimelines', 400)
+        && isValidStr(data.officialUrl, 4, 500)
+        && isValidStr(data.lastVerifiedAt, 4, 40)
+        && isValidOptStr(data, 'updatedBy', 128)
+        && isValidId(data.createdBy);
+    }
+
+    function isValidProtectionCase(data) {
+      return data.keys().hasAll(['caseReference', 'situationType', 'urgency', 'identifiedNeed', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['caseReference', 'linkedReportId', 'situationType', 'urgency', 'identifiedNeed', 'competentService', 'partnerOrganization', 'referralDate', 'status', 'followUpOfficerId', 'followUpOfficerName', 'confidentialNotes', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.caseReference is string && data.caseReference.size() <= 40 && data.caseReference.matches('^MV-PRO-[0-9]{4}-[0-9]{4}$')
+        && isValidOptStr(data, 'linkedReportId', 128)
+        && data.situationType in ['Assistance juridique', 'Protection contre la traite', 'Assistance sociale', 'Protection des mineurs', 'Assistance psychologique', 'Assistance consulaire', 'Protection contre l\'exploitation', 'Assistance aux migrants vulnérables']
+        && data.urgency in ['faible', 'moyen', 'eleve', 'critique']
+        && isValidStr(data.identifiedNeed, 4, 2000)
+        && isValidOptStr(data, 'competentService', 200)
+        && isValidOptStr(data, 'partnerOrganization', 200)
+        && isValidOptStr(data, 'referralDate', 40)
+        && data.status in ['a_orienter', 'orientation_proposee', 'orientation_effectuee', 'en_attente_reponse', 'suivi_en_cours', 'cloture']
+        && isValidOptStr(data, 'followUpOfficerId', 128)
+        && isValidOptStr(data, 'followUpOfficerName', 120)
+        && isValidOptStr(data, 'confidentialNotes', 4000)
+        && isValidId(data.createdBy);
+    }
+
+    function isValidReferral(data) {
+      return data.keys().hasAll(['protectionCaseId', 'caseReference', 'partnerName', 'serviceType', 'referralDate', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['protectionCaseId', 'caseReference', 'partnerId', 'partnerName', 'serviceType', 'referralDate', 'status', 'outcomeNotes', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.protectionCaseId)
+        && isValidStr(data.caseReference, 4, 40)
+        && isValidOptStr(data, 'partnerId', 128)
+        && isValidStr(data.partnerName, 2, 180)
+        && isValidStr(data.serviceType, 2, 120)
+        && isValidStr(data.referralDate, 4, 40)
+        && data.status in ['a_orienter', 'orientation_proposee', 'orientation_effectuee', 'en_attente_reponse', 'suivi_en_cours', 'cloture']
+        && isValidOptStr(data, 'outcomeNotes', 2000)
+        && isValidId(data.createdBy);
+    }
+
+    function isValidPartner(data) {
+      return data.keys().hasAll(['name', 'category', 'country', 'specialty', 'agreementStatus', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'category', 'country', 'region', 'specialty', 'contactEmail', 'contactPhone', 'agreementStatus', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidStr(data.name, 2, 180)
+        && isValidStr(data.category, 2, 100)
+        && isValidStr(data.country, 2, 80)
+        && isValidOptStr(data, 'region', 80)
+        && isValidStr(data.specialty, 2, 180)
+        && isValidOptStr(data, 'contactEmail', 180)
+        && isValidOptStr(data, 'contactPhone', 60)
+        && data.agreementStatus in ['actif', 'en_discussion', 'suspendu']
+        && isValidId(data.createdBy);
+    }
+
+    function isValidDocument(data) {
+      return data.keys().hasAll(['title', 'fileName', 'fileFormat', 'category', 'confidentiality', 'version', 'authorId', 'authorName', 'isPersonalData', 'externalAnalysisAuthorized', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'fileName', 'fileFormat', 'fileSize', 'category', 'confidentiality', 'version', 'authorId', 'authorName', 'linkedCaseId', 'storagePath', 'downloadUrl', 'extractedText', 'anomaliesDetected', 'annotations', 'comments', 'isPersonalData', 'externalAnalysisAuthorized', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidStr(data.title, 2, 200)
+        && isValidStr(data.fileName, 1, 200)
+        && data.fileFormat in ['PDF', 'JPG', 'JPEG', 'PNG', 'DOCX', 'XLSX']
+        && isValidOptNum(data, 'fileSize')
+        && isValidStr(data.category, 2, 100)
+        && data.confidentiality in ['public_interne', 'interne', 'restreint', 'strictement_confidentiel']
+        && isValidStr(data.version, 1, 20)
+        && isValidId(data.authorId)
+        && isValidStr(data.authorName, 2, 120)
+        && isValidOptStr(data, 'linkedCaseId', 128)
+        && isValidOptStr(data, 'storagePath', 400)
+        && isValidOptStr(data, 'downloadUrl', 600)
+        && isValidOptStr(data, 'extractedText', 15000)
+        && isValidOptStrList(data, 'anomaliesDetected', 20, 300)
+        && isValidOptStr(data, 'annotations', 4000)
+        && isValidOptStr(data, 'comments', 3000)
+        && data.isPersonalData is bool
+        && data.externalAnalysisAuthorized is bool
+        && isValidId(data.createdBy);
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['title', 'message', 'eventType', 'priority', 'read', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['title', 'message', 'eventType', 'recipientId', 'targetRole', 'linkModule', 'linkRecordId', 'priority', 'read', 'createdBy', 'createdAt'])
+        && isValidStr(data.title, 2, 180)
+        && isValidStr(data.message, 2, 600)
+        && isValidStr(data.eventType, 2, 80)
+        && isValidOptStr(data, 'recipientId', 128)
+        && isValidOptStr(data, 'targetRole', 60)
+        && isValidOptStr(data, 'linkModule', 60)
+        && isValidOptStr(data, 'linkRecordId', 128)
+        && data.priority in ['normale', 'haute', 'urgente']
+        && data.read is bool
+        && isValidId(data.createdBy);
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['userId', 'userName', 'userRole', 'actionType', 'targetCollection', 'targetId', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'userEmail', 'userName', 'userRole', 'actionType', 'targetCollection', 'targetId', 'targetLabel', 'previousValue', 'newValue', 'justification', 'createdAt'])
+        && isValidId(data.userId)
+        && isValidOptStr(data, 'userEmail', 180)
+        && isValidStr(data.userName, 1, 120)
+        && isValidStr(data.userRole, 2, 60)
+        && isValidStr(data.actionType, 2, 80)
+        && isValidStr(data.targetCollection, 2, 80)
+        && isValidStr(data.targetId, 1, 128)
+        && isValidOptStr(data, 'targetLabel', 200)
+        && isValidOptStr(data, 'previousValue', 1000)
+        && isValidOptStr(data, 'newValue', 1000)
+        && isValidOptStr(data, 'justification', 500);
+    }
+
+    function isValidLocation(data) {
+      return data.keys().hasAll(['country', 'region', 'locality', 'latitude', 'longitude', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['country', 'region', 'locality', 'latitude', 'longitude', 'notes', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidStr(data.country, 2, 80)
+        && isValidStr(data.region, 2, 100)
+        && isValidStr(data.locality, 2, 100)
+        && data.latitude is number && data.latitude >= -90 && data.latitude <= 90
+        && data.longitude is number && data.longitude >= -180 && data.longitude <= 180
+        && isValidOptStr(data, 'notes', 400)
+        && isValidId(data.createdBy);
+    }
+
+    function isValidSystemSettings(data) {
+      return data.keys().hasAll(['organizationName', 'retentionDays', 'sessionTimeoutMinutes', 'maxLoginAttempts', 'emailNotificationsEnabled', 'defaultLanguage', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['organizationName', 'retentionDays', 'sessionTimeoutMinutes', 'maxLoginAttempts', 'emailNotificationsEnabled', 'defaultLanguage', 'supportedLanguages', 'securityIncidentContact', 'updatedBy', 'updatedAt'])
+        && isValidStr(data.organizationName, 2, 150)
+        && data.retentionDays is number && data.retentionDays >= 30 && data.retentionDays <= 3650
+        && data.sessionTimeoutMinutes is number && data.sessionTimeoutMinutes >= 5 && data.sessionTimeoutMinutes <= 1440
+        && data.maxLoginAttempts is number && data.maxLoginAttempts >= 3 && data.maxLoginAttempts <= 20
+        && data.emailNotificationsEnabled is bool
+        && isValidStr(data.defaultLanguage, 2, 16)
+        && isValidOptStrList(data, 'supportedLanguages', 10, 16)
+        && isValidOptStr(data, 'securityIncidentContact', 180)
+        && isValidId(data.updatedBy);
+    }
+
+    function isValidAiAnalysis(data) {
+      return data.keys().hasAll(['analysisType', 'inputSummary', 'aiOutput', 'disclaimer', 'reviewStatus', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['analysisType', 'inputSummary', 'aiOutput', 'disclaimer', 'reviewStatus', 'reviewerNotes', 'linkedCaseId', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.analysisType in ['offre', 'contrat', 'message', 'comparatif', 'redaction', 'tendances']
+        && isValidStr(data.inputSummary, 2, 1000)
+        && isValidStr(data.aiOutput, 5, 15000)
+        && isValidStr(data.disclaimer, 10, 300)
+        && data.reviewStatus in ['en_attente_revue', 'acceptee', 'corrigee', 'rejetee']
+        && isValidOptStr(data, 'reviewerNotes', 2000)
+        && isValidOptStr(data, 'linkedCaseId', 128)
+        && isValidId(data.createdBy);
+    }
+
+    // =========================================================
+    // COLLECTION RULES
+    // =========================================================
+
+    // 1. USERS (Non-PII operational directory) + PRIVATE PII SUBCOLLECTION
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isActiveAgent() || (isVerifiedUser() && request.auth.uid == userId));
+      allow list: if isActiveAgent() && resource.data.uid is string;
+
+      // Closed registration: only Bootstrapped Admin, Super Admin, or Invited User claiming their pending invitation atomically
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && validCreateTimestamps(incoming())
+        && (
+          (isBootstrappedAdmin() && request.auth.uid == userId && incoming().role == 'super_admin' && incoming().status == 'active')
+          || isSuperAdmin()
+          || (
+            request.auth.uid == userId
+            && 'invitationId' in incoming()
+            && isValidId(incoming().invitationId)
+            && exists(/databases/$(database)/documents/invitations/$(incoming().invitationId))
+            && get(/databases/$(database)/documents/invitations/$(incoming().invitationId)).data.email == request.auth.token.email
+            && get(/databases/$(database)/documents/invitations/$(incoming().invitationId)).data.status == 'pending'
+            && get(/databases/$(database)/documents/invitations/$(incoming().invitationId)).data.role == incoming().role
+            && get(/databases/$(database)/documents/invitations/$(incoming().invitationId)).data.unit == incoming().unit
+            && incoming().status == 'active'
+            && getAfter(/databases/$(database)/documents/invitations/$(incoming().invitationId)).data.status == 'accepted'
+          )
+        );
+
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && validUpdateTimestamps(incoming(), existing())
+        && (
+          isSuperAdmin()
+          || (
+            isActiveAgent()
+            && request.auth.uid == userId
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(userId) && isSuperAdmin() && userId != request.auth.uid;
+
+      // Isolated PII subcollection
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && isVerifiedUser() && (request.auth.uid == userId || isSuperAdmin());
+        allow list: if isVerifiedUser() && (request.auth.uid == userId || isSuperAdmin()) && resource.data.uid is string;
+        allow create: if isValidId(userId) && isValidId(docId) && isVerifiedUser()
+          && (request.auth.uid == userId || isSuperAdmin())
+          && isValidUserPrivateInfo(incoming())
+          && incoming().uid == userId
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(docId) && isVerifiedUser()
+          && (request.auth.uid == userId || isSuperAdmin())
+          && isValidUserPrivateInfo(incoming())
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(userId) && isValidId(docId) && isSuperAdmin();
+      }
+    }
+
+    // 2. INVITATIONS (Closed registration gate)
+    match /invitations/{invitationId} {
+      allow get: if isValidId(invitationId) && isVerifiedUser() && (isSuperAdmin() || resource.data.email == request.auth.token.email);
+      allow list: if isVerifiedUser() && (isSuperAdmin() || resource.data.email == request.auth.token.email);
+      allow create: if isValidId(invitationId) && isSuperAdmin()
+        && isValidInvitation(incoming())
+        && incoming().invitedBy == request.auth.uid
+        && incoming().status == 'pending'
+        && validCreateTimestamps(incoming());
+      allow update: if isValidId(invitationId) && isVerifiedUser()
+        && isValidInvitation(incoming())
+        && incoming().email == existing().email
+        && incoming().invitedBy == existing().invitedBy
+        && validUpdateTimestamps(incoming(), existing())
+        && (
+          isSuperAdmin()
+          || (
+            existing().email == request.auth.token.email
+            && existing().status == 'pending'
+            && incoming().status == 'accepted'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(invitationId) && isSuperAdmin();
+    }
+
+    // 3. ROLES & PERMISSIONS
+    match /roles/{roleId} {
+      allow get: if isValidId(roleId) && isActiveAgent();
+      allow list: if isActiveAgent() && resource.data.code is string;
+      allow create, update: if isValidId(roleId) && isSuperAdmin() && isValidRoleDef(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(roleId) && isSuperAdmin();
+    }
+
+    match /permissions/{permissionId} {
+      allow get: if isValidId(permissionId) && isActiveAgent();
+      allow list: if isActiveAgent() && resource.data.code is string;
+      allow create, update: if isValidId(permissionId) && isSuperAdmin() && isValidPermissionDef(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(permissionId) && isSuperAdmin();
+    }
+
+    // 4. REPORTS (Signalements) + HISTORY SUBCOLLECTION
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && isActiveAgent() && (
+        hasRole(['super_admin', 'director', 'fact_checker', 'digital_watch', 'data_research', 'protection_officer'])
+        || resource.data.createdBy == request.auth.uid
+      );
+      allow list: if isActiveAgent() && (
+        hasRole(['super_admin', 'director', 'fact_checker', 'digital_watch', 'data_research', 'protection_officer'])
+        || resource.data.createdBy == request.auth.uid
+      );
+      allow create: if isValidId(reportId)
+        && hasRole(['super_admin', 'director', 'fact_checker', 'digital_watch', 'protection_officer', 'data_research'])
+        && isValidReport(incoming())
+        && incoming().createdBy == request.auth.uid
+        && validCreateTimestamps(incoming());
+      allow update: if isValidId(reportId)
+        && isActiveAgent()
+        && isValidReport(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().referenceNumber == existing().referenceNumber
+        && validUpdateTimestamps(incoming(), existing())
+        && (
+          isSuperAdmin()
+          || (
+            hasRole(['director', 'fact_checker', 'protection_officer'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'urgency', 'assignedAgentId', 'assignedAgentName', 'mergedIntoId', 'mergedFromIds', 'description', 'organizationName', 'entityImplicated', 'url', 'platform', 'amountRequested', 'currency', 'attachmentNames', 'updatedAt'])
+          )
+          || (
+            hasRole(['digital_watch', 'data_research'])
+            && existing().createdBy == request.auth.uid
+            && existing().status != 'archive'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'urgency', 'description', 'organizationName', 'entityImplicated', 'url', 'platform', 'amountRequested', 'currency', 'attachmentNames', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(reportId) && isSuperAdmin();
+
+      match /history/{entryId} {
+        allow get: if isValidId(reportId) && isValidId(entryId) && isActiveAgent() && (
+          hasRole(['super_admin', 'director', 'fact_checker', 'digital_watch', 'data_research', 'protection_officer'])
+          || get(/databases/$(database)/documents/reports/$(reportId)).data.createdBy == request.auth.uid
+        );
+        allow list: if isValidId(reportId) && isActiveAgent() && (
+          hasRole(['super_admin', 'director', 'fact_checker', 'digital_watch', 'data_research', 'protection_officer'])
+          || get(/databases/$(database)/documents/reports/$(reportId)).data.createdBy == request.auth.uid
+        ) && resource.data.actorId is string;
+        allow create: if isValidId(reportId) && isValidId(entryId)
+          && isActiveAgent()
+          && exists(/databases/$(database)/documents/reports/$(reportId))
+          && isValidReportHistory(incoming())
+          && incoming().actorId == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    // 5. VERIFICATION CASES (Migration Fact-Checking Unit)
+    match /verificationCases/{caseId} {
+      allow get: if isValidId(caseId) && isActiveAgent() && (
+        hasRole(['super_admin', 'director', 'fact_checker', 'digital_watch', 'data_research', 'protection_officer'])
+        || resource.data.createdBy == request.auth.uid
+        || resource.data.assignedAnalystId == request.auth.uid
+      );
+      allow list: if isActiveAgent() && (
+        hasRole(['super_admin', 'director', 'fact_checker', 'digital_watch', 'data_research', 'protection_officer'])
+        || resource.data.createdBy == request.auth.uid
+        || resource.data.assignedAnalystId == request.auth.uid
+      );
+      allow create: if isValidId(caseId)
+        && hasRole(['super_admin', 'director', 'fact_checker', 'digital_watch'])
+        && isValidVerificationCase(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().workflowStatus in ['brouillon', 'en_analyse']
+        && incoming().classification != 'frauduleux_confirme'
+        && validCreateTimestamps(incoming());
+      allow update: if isValidId(caseId)
+        && isActiveAgent()
+        && isValidVerificationCase(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().caseNumber == existing().caseNumber
+        && validUpdateTimestamps(incoming(), existing())
+        && (
+          isSuperAdmin()
+          || (
+            hasRole(['director'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['workflowStatus', 'classification', 'classificationJustification', 'assignedAnalystId', 'assignedAnalystName', 'priority', 'dueDate', 'validatorId', 'validatorName', 'validatedAt', 'validatorComment', 'updatedAt'])
+          )
+          || (
+            hasRole(['fact_checker'])
+            && existing().workflowStatus != 'approuve'
+            && !(incoming().workflowStatus in ['approuve', 'refuse'])
+            && incoming().classification != 'frauduleux_confirme'
+            && (
+              !(incoming().classification in ['verifie', 'partiellement_verifie', 'non_verifie', 'suspect'])
+              || ('classificationJustification' in incoming() && incoming().classificationJustification.size() >= 10)
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly(['proposalType', 'organizationName', 'originCountry', 'destinationCountry', 'sector', 'promiseSummary', 'amountRequested', 'currency', 'contactInfo', 'website', 'socialLinks', 'priority', 'dueDate', 'classification', 'classificationJustification', 'workflowStatus', 'confirmedFacts', 'unconfirmedElements', 'hypotheses', 'anomaliesIdentified', 'risksIdentified', 'recommendations', 'analystConclusion', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(caseId) && isSuperAdmin();
+    }
+
+    // 6. VERIFICATION & INSTITUTIONAL SOURCES
+    match /verificationSources/{sourceId} {
+      allow get: if isValidId(sourceId) && isActiveAgent();
+      allow list: if isActiveAgent() && resource.data.createdBy is string;
+      allow create: if isValidId(sourceId)
+        && hasRole(['super_admin', 'director', 'fact_checker', 'data_research', 'digital_watch'])
+        && isValidVerificationSource(incoming())
+        && incoming().createdBy == request.auth.uid
+        && validCreateTimestamps(incoming());
+      allow update: if isValidId(sourceId)
+        && hasRole(['super_admin', 'director', 'fact_checker', 'data_research'])
+        && isValidVerificationSource(incoming())
+        && incoming().createdBy == existing().createdBy
+        && validUpdateTimestamps(incoming(), existing())
+        && (
+          isSuperAdmin()
+          || incoming().diff(existing()).affectedKeys().hasOnly(['name', 'country', 'category', 'domain', 'officialUrl', 'publicContact', 'reliabilityLevel', 'lastVerifiedAt', 'internalNotes', 'linkedCaseId', 'updatedAt'])
+        );
+      allow delete: if isValidId(sourceId) && isSuperAdmin();
+    }
+
+    // 7. ORGANIZATIONS (Risk Database)
+    match /organizations/{orgId} {
+      allow get: if isValidId(orgId) && isActiveAgent();
+      allow list: if isActiveAgent() && resource.data.createdBy is string;
+      allow create: if isValidId(orgId)
+        && hasRole(['super_admin', 'director', 'fact_checker', 'digital_watch', 'data_research'])
+        && isValidOrganization(incoming())
+        && incoming().createdBy == request.auth.uid
+        && validCreateTimestamps(incoming());
+      allow update: if isValidId(orgId)
+        && hasRole(['super_admin', 'director', 'fact_checker', 'data_research'])
+        && isValidOrganization(incoming())
+        && incoming().createdBy == existing().createdBy
+        && validUpdateTimestamps(incoming(), existing())
+        && (
+          isSuperAdmin()
+          || incoming().diff(existing()).affectedKeys().hasOnly(['name', 'country', 'businessAddress', 'website', 'sector', 'verificationStatus', 'sourcesConsulted', 'contestStatus', 'contestNotes', 'updatedAt'])
+        );
+      allow delete: if isValidId(orgId) && isSuperAdmin();
+    }
+
+    // 8. MIGRATION OFFERS (Risk Database)
+    match /migrationOffers/{offerId} {
+      allow get: if isValidId(offerId) && isActiveAgent();
+      allow list: if isActiveAgent() && resource.data.createdBy is string;
+      allow create: if isValidId(offerId)
+        && hasRole(['super_admin', 'director', 'fact_checker', 'digital_watch', 'data_research'])
+        && isValidMigrationOffer(incoming())
+        && incoming().createdBy == request.auth.uid
+        && validCreateTimestamps(incoming());
+      allow update: if isValidId(offerId)
+        && hasRole(['super_admin', 'director', 'fact_checker', 'data_research'])
+        && isValidMigrationOffer(incoming())
+        && incoming().createdBy == existing().createdBy
+        && validUpdateTimestamps(incoming(), existing())
+        && (
+          isSuperAdmin()
+          || incoming().diff(existing()).affectedKeys().hasOnly(['offerType', 'title', 'destinationCountry', 'sector', 'announcedConditions', 'amountRequested', 'currency', 'organizationId', 'organizationName', 'verificationStatus', 'updatedAt'])
+        );
+      allow delete: if isValidId(offerId) && isSuperAdmin();
+    }
+
+    // 9. SUSPICIOUS CONTENTS (Digital Migration Watch)
+    match /suspiciousContents/{contentId} {
+      allow get: if isValidId(contentId) && isActiveAgent() && (
+        hasRole(['super_admin', 'director', 'fact_checker', 'digital_watch', 'data_research'])
+        || resource.data.createdBy == request.auth.uid
+      );
+      allow list: if isActiveAgent() && (
+        hasRole(['super_admin', 'director', 'fact_checker', 'digital_watch', 'data_research'])
+        || resource.data.createdBy == request.auth.uid
+      );
+      allow create: if isValidId(contentId)
+        && hasRole(['super_admin', 'director', 'digital_watch', 'fact_checker'])
+        && isValidSuspiciousContent(incoming())
+        && incoming().createdBy == request.auth.uid
+        && validCreateTimestamps(incoming());
+      allow update: if isValidId(contentId)
+        && hasRole(['super_admin', 'director', 'digital_watch', 'fact_checker'])
+        && isValidSuspiciousContent(incoming())
+        && incoming().createdBy == existing().createdBy
+        && validUpdateTimestamps(incoming(), existing())
+        && (
+          isSuperAdmin()
+          || incoming().diff(existing()).affectedKeys().hasOnly(['title', 'platform', 'url', 'publishedDate', 'mentionedAccounts', 'riskClassification', 'analyticalNotes', 'status', 'linkedReportId', 'linkedCaseId', 'screenshotRef', 'updatedAt'])
+        );
+      allow delete: if isValidId(contentId) && isSuperAdmin();
+    }
+
+    // 10. ALERTS (Migration Alert System)
+    match /alerts/{alertId} {
+      allow get: if isValidId(alertId) && isActiveAgent() && (
+        resource.data.workflowStatus == 'validee'
+        || hasRole(['super_admin', 'director', 'fact_checker', 'comms_agent', 'protection_officer', 'data_research'])
+        || resource.data.createdBy == request.auth.uid
+      );
+      allow list: if isActiveAgent() && (
+        resource.data.workflowStatus == 'validee'
+        || hasRole(['super_admin', 'director', 'fact_checker', 'comms_agent'])
+        || resource.data.createdBy == request.auth.uid
+      );
+      allow create: if isValidId(alertId)
+        && hasRole(['super_admin', 'director', 'fact_checker', 'comms_agent'])
+        && isValidAlert(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().preparedBy == request.auth.uid
+        && incoming().workflowStatus in ['brouillon', 'en_verification', 'en_attente_validation']
+        && validCreateTimestamps(incoming());
+      allow update: if isValidId(alertId)
+        && isActiveAgent()
+        && isValidAlert(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().alertNumber == existing().alertNumber
+        && validUpdateTimestamps(incoming(), existing())
+        && (
+          isSuperAdmin()
+          || (
+            hasRole(['director'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['workflowStatus', 'disseminationLevel', 'reviewedBy', 'validatedBy', 'validatorName', 'publishedDate', 'recommendations', 'summary', 'updatedAt'])
+          )
+          || (
+            hasRole(['fact_checker', 'comms_agent'])
+            && existing().workflowStatus != 'validee'
+            && !(incoming().workflowStatus in ['validee', 'rejetee'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'summary', 'verifiedInfo', 'identifiedRisks', 'recommendations', 'sources', 'disseminationLevel', 'workflowStatus', 'linkedCaseId', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(alertId) && isSuperAdmin();
+    }
+
+    // 11. RISK CATEGORIES
+    match /riskCategories/{catId} {
+      allow get: if isValidId(catId) && isActiveAgent();
+      allow list: if isActiveAgent() && resource.data.createdBy is string;
+      allow create: if isValidId(catId)
+        && hasRole(['super_admin', 'director', 'data_research', 'fact_checker'])
+        && isValidRiskCategory(incoming())
+        && incoming().createdBy == request.auth.uid
+        && validCreateTimestamps(incoming());
+      allow update: if isValidId(catId)
+        && hasRole(['super_admin', 'director', 'data_research'])
+        && isValidRiskCategory(incoming())
+        && incoming().createdBy == existing().createdBy
+        && validUpdateTimestamps(incoming(), existing());
+      allow delete: if isValidId(catId) && isSuperAdmin();
+    }
+
+    // 12. MIGRATION PROCEDURES (Official Procedures Library)
+    match /migrationProcedures/{procId} {
+      allow get: if isValidId(procId) && isActiveAgent();
+      allow list: if isActiveAgent() && resource.data.createdBy is string;
+      allow create: if isValidId(procId)
+        && hasRole(['super_admin', 'director', 'fact_checker', 'data_research'])
+        && isValidProcedure(incoming())
+        && incoming().createdBy == request.auth.uid
+        && validCreateTimestamps(incoming());
+      allow update: if isValidId(procId)
+        && hasRole(['super_admin', 'director'])
+        && isValidProcedure(incoming())
+        && incoming().createdBy == existing().createdBy
+        && validUpdateTimestamps(incoming(), existing());
+      allow delete: if isValidId(procId) && isSuperAdmin();
+    }
+
+    // 13. PROTECTION CASES (STRICTLY RESTRICTED)
+    match /protectionCases/{caseId} {
+      allow get: if isValidId(caseId) && hasRole(['super_admin', 'director', 'protection_officer']);
+      allow list: if hasRole(['super_admin', 'director', 'protection_officer']) && resource.data.createdBy is string;
+      allow create: if isValidId(caseId)
+        && hasRole(['super_admin', 'director', 'protection_officer'])
+        && isValidProtectionCase(incoming())
+        && incoming().createdBy == request.auth.uid
+        && validCreateTimestamps(incoming());
+      allow update: if isValidId(caseId)
+        && hasRole(['super_admin', 'director', 'protection_officer'])
+        && isValidProtectionCase(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().caseReference == existing().caseReference
+        && validUpdateTimestamps(incoming(), existing())
+        && (
+          isSuperAdmin()
+          || incoming().diff(existing()).affectedKeys().hasOnly(['situationType', 'urgency', 'identifiedNeed', 'competentService', 'partnerOrganization', 'referralDate', 'status', 'followUpOfficerId', 'followUpOfficerName', 'confidentialNotes', 'updatedAt'])
+        );
+      allow delete: if isValidId(caseId) && isSuperAdmin();
+    }
+
+    // 14. REFERRALS (STRICTLY RESTRICTED)
+    match /referrals/{referralId} {
+      allow get: if isValidId(referralId) && hasRole(['super_admin', 'director', 'protection_officer']);
+      allow list: if hasRole(['super_admin', 'director', 'protection_officer']) && resource.data.createdBy is string;
+      allow create: if isValidId(referralId)
+        && hasRole(['super_admin', 'director', 'protection_officer'])
+        && isValidReferral(incoming())
+        && exists(/databases/$(database)/documents/protectionCases/$(incoming().protectionCaseId))
+        && incoming().createdBy == request.auth.uid
+        && validCreateTimestamps(incoming());
+      allow update: if isValidId(referralId)
+        && hasRole(['super_admin', 'director', 'protection_officer'])
+        && isValidReferral(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().protectionCaseId == existing().protectionCaseId
+        && validUpdateTimestamps(incoming(), existing())
+        && (
+          isSuperAdmin()
+          || incoming().diff(existing()).affectedKeys().hasOnly(['partnerId', 'partnerName', 'serviceType', 'referralDate', 'status', 'outcomeNotes', 'updatedAt'])
+        );
+      allow delete: if isValidId(referralId) && isSuperAdmin();
+    }
+
+    // 15. PARTNERS
+    match /partners/{partnerId} {
+      allow get: if isValidId(partnerId) && isActiveAgent();
+      allow list: if isActiveAgent() && resource.data.createdBy is string;
+      allow create: if isValidId(partnerId)
+        && hasRole(['super_admin', 'director', 'protection_officer'])
+        && isValidPartner(incoming())
+        && incoming().createdBy == request.auth.uid
+        && validCreateTimestamps(incoming());
+      allow update: if isValidId(partnerId)
+        && hasRole(['super_admin', 'director', 'protection_officer'])
+        && isValidPartner(incoming())
+        && incoming().createdBy == existing().createdBy
+        && validUpdateTimestamps(incoming(), existing());
+      allow delete: if isValidId(partnerId) && isSuperAdmin();
+    }
+
+    // 16. DOCUMENTS (Analyse documentaire & Centre documentaire)
+    match /documents/{docId} {
+      allow get: if isValidId(docId) && isActiveAgent() && (
+        resource.data.confidentiality == 'public_interne'
+        || resource.data.confidentiality == 'interne'
+        || resource.data.createdBy == request.auth.uid
+        || (resource.data.confidentiality == 'restreint' && hasRole(['super_admin', 'director', 'fact_checker', 'protection_officer', 'data_research']))
+        || (resource.data.confidentiality == 'strictement_confidentiel' && hasRole(['super_admin', 'director', 'protection_officer']))
+      );
+      allow list: if isActiveAgent() && (
+        resource.data.confidentiality in ['public_interne', 'interne']
+        || resource.data.createdBy == request.auth.uid
+        || (resource.data.confidentiality == 'restreint' && hasRole(['super_admin', 'director', 'fact_checker', 'protection_officer', 'data_research']))
+        || (resource.data.confidentiality == 'strictement_confidentiel' && hasRole(['super_admin', 'director', 'protection_officer']))
+      );
+      allow create: if isValidId(docId)
+        && isActiveAgent()
+        && isValidDocument(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().authorId == request.auth.uid
+        && validCreateTimestamps(incoming());
+      allow update: if isValidId(docId)
+        && isActiveAgent()
+        && isValidDocument(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().authorId == existing().authorId
+        && validUpdateTimestamps(incoming(), existing())
+        && (
+          isSuperAdmin()
+          || (
+            (existing().createdBy == request.auth.uid || hasRole(['director', 'fact_checker', 'protection_officer']))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'confidentiality', 'version', 'linkedCaseId', 'extractedText', 'anomaliesDetected', 'annotations', 'comments', 'externalAnalysisAuthorized', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(docId) && isSuperAdmin();
+    }
+
+    // 17. NOTIFICATIONS
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId) && isActiveAgent() && (
+        isSuperAdmin()
+        || resource.data.recipientId == request.auth.uid
+        || resource.data.targetRole == userDoc().role
+        || resource.data.createdBy == request.auth.uid
+      );
+      allow list: if isActiveAgent() && (
+        isSuperAdmin()
+        || resource.data.recipientId == request.auth.uid
+        || resource.data.targetRole == userDoc().role
+        || resource.data.createdBy == request.auth.uid
+      );
+      allow create: if isValidId(notifId)
+        && isActiveAgent()
+        && isValidNotification(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(notifId)
+        && isActiveAgent()
+        && isValidNotification(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && (isSuperAdmin() || resource.data.recipientId == request.auth.uid || resource.data.targetRole == userDoc().role)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isValidId(notifId) && isSuperAdmin();
+    }
+
+    // 18. AUDIT LOGS (Immutable append-only)
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isActiveAgent() && (
+        hasRole(['super_admin', 'director'])
+        || resource.data.userId == request.auth.uid
+      );
+      allow list: if isActiveAgent() && (
+        hasRole(['super_admin', 'director'])
+        || resource.data.userId == request.auth.uid
+      );
+      allow create: if isValidId(logId)
+        && isVerifiedUser()
+        && isValidAuditLog(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // 19. LOCATIONS (Aggregated geographic data for Risk Map)
+    match /locations/{locId} {
+      allow get: if isValidId(locId) && isActiveAgent();
+      allow list: if isActiveAgent() && resource.data.createdBy is string;
+      allow create: if isValidId(locId)
+        && hasRole(['super_admin', 'director', 'data_research', 'digital_watch', 'fact_checker'])
+        && isValidLocation(incoming())
+        && incoming().createdBy == request.auth.uid
+        && validCreateTimestamps(incoming());
+      allow update: if isValidId(locId)
+        && hasRole(['super_admin', 'director', 'data_research'])
+        && isValidLocation(incoming())
+        && incoming().createdBy == existing().createdBy
+        && validUpdateTimestamps(incoming(), existing());
+      allow delete: if isValidId(locId) && isSuperAdmin();
+    }
+
+    // 20. SYSTEM SETTINGS
+    match /systemSettings/{settingId} {
+      allow get: if isValidId(settingId) && isActiveAgent();
+      allow list: if isActiveAgent() && resource.data.updatedBy is string;
+      allow create, update: if isValidId(settingId)
+        && isSuperAdmin()
+        && isValidSystemSettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // 21. AI ANALYSES (Human-reviewed AI outputs)
+    match /aiAnalyses/{analysisId} {
+      allow get: if isValidId(analysisId) && isActiveAgent() && (
+        hasRole(['super_admin', 'director', 'fact_checker', 'data_research'])
+        || resource.data.createdBy == request.auth.uid
+      );
+      allow list: if isActiveAgent() && (
+        hasRole(['super_admin', 'director', 'fact_checker', 'data_research'])
+        || resource.data.createdBy == request.auth.uid
+      );
+      allow create: if isValidId(analysisId)
+        && isActiveAgent()
+        && isValidAiAnalysis(incoming())
+        && incoming().createdBy == request.auth.uid
+        && validCreateTimestamps(incoming());
+      allow update: if isValidId(analysisId)
+        && isActiveAgent()
+        && isValidAiAnalysis(incoming())
+        && incoming().createdBy == existing().createdBy
+        && validUpdateTimestamps(incoming(), existing())
+        && (
+          isSuperAdmin()
+          || (
+            (existing().createdBy == request.auth.uid || hasRole(['director', 'fact_checker']))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['reviewStatus', 'reviewerNotes', 'linkedCaseId', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(analysisId) && isSuperAdmin();
+    }
+  }
+}

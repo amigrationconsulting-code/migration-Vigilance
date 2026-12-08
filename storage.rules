@@ -1,0 +1,47 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isVerifiedAgent() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isAllowedDocumentType() {
+      return request.resource.contentType.matches('application/pdf')
+        || request.resource.contentType.matches('image/jpeg')
+        || request.resource.contentType.matches('image/png')
+        || request.resource.contentType.matches('application/vnd.openxmlformats-officedocument.wordprocessingml.document')
+        || request.resource.contentType.matches('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    }
+
+    match /documents/{userId}/{docId}/{fileName} {
+      allow read: if isVerifiedAgent();
+      allow create: if isVerifiedAgent()
+        && request.auth.uid == userId
+        && request.resource.size <= 15 * 1024 * 1024
+        && isAllowedDocumentType();
+      allow delete: if isVerifiedAgent() && request.auth.uid == userId;
+    }
+
+    match /captures/{userId}/{captureId}/{fileName} {
+      allow read: if isVerifiedAgent();
+      allow create: if isVerifiedAgent()
+        && request.auth.uid == userId
+        && request.resource.size <= 10 * 1024 * 1024
+        && (request.resource.contentType.matches('image/jpeg') || request.resource.contentType.matches('image/png'));
+      allow delete: if isVerifiedAgent() && request.auth.uid == userId;
+    }
+
+    match /training/{userId}/{resourceId}/{fileName} {
+      allow read: if true;
+      allow create: if isVerifiedAgent()
+        && request.auth.uid == userId
+        && request.resource.size <= 20 * 1024 * 1024
+        && isAllowedDocumentType();
+      allow delete: if isVerifiedAgent() && request.auth.uid == userId;
+    }
+  }
+}
